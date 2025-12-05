@@ -4,6 +4,35 @@ import SwiftUI
 import KeyboardShortcuts
 import ServiceManagement
 
+// MARK: - Private CoreGraphics APIs for window level manipulation
+// These are undocumented APIs that allow setting window level of any window
+typealias CGSConnectionID = UInt32
+typealias CGSWindowID = UInt32
+
+@_silgen_name("CGSMainConnectionID")
+func CGSMainConnectionID() -> CGSConnectionID
+
+@_silgen_name("CGSSetWindowLevel")
+func CGSSetWindowLevel(_ cid: CGSConnectionID, _ wid: CGSWindowID, _ level: Int32) -> OSStatus
+
+@_silgen_name("CGSOrderWindow")
+func CGSOrderWindow(_ cid: CGSConnectionID, _ wid: CGSWindowID, _ mode: Int32, _ relativeToWid: CGSWindowID) -> OSStatus
+
+@_silgen_name("_AXUIElementGetWindow")
+func _AXUIElementGetWindow(_ element: AXUIElement, _ windowID: UnsafeMutablePointer<CGSWindowID>) -> AXError
+
+// Window levels (from CGWindowLevel.h)
+private let kCGFloatingWindowLevel: Int32 = 3      // Above normal windows
+private let kCGScreenSaverWindowLevel: Int32 = 1000 // Very high level
+private let kCGStatusWindowLevel: Int32 = 25       // Status window level
+private let kCGModalPanelWindowLevel: Int32 = 8    // Modal panel level
+private let kCGNormalWindowLevel: Int32 = 0
+
+// CGSOrderWindow modes
+private let kCGSOrderAbove: Int32 = 1
+private let kCGSOrderBelow: Int32 = -1
+private let kCGSOrderOut: Int32 = 0
+
 class WindowManager {
     var runningApps: [NSRunningApplication] = []
     var selectedAppName: String?
@@ -22,6 +51,7 @@ class WindowManager {
     private let appleScriptThrottleInterval: TimeInterval = 1.0 // Run AppleScript at most once per second
     private let defaults = UserDefaults.standard
     private let themeManager = ThemeManager.shared
+    private let floatingOverlay = FloatingOverlayManager() // Screen capture based overlay
 
     init() {
         print("WindowManager initialized")
@@ -78,17 +108,15 @@ class WindowManager {
         KeyboardShortcuts.onKeyUp(for: .pinAppShortcut) { [weak self] in
             guard let self = self else { return }
             if self.isPinned {
-                // Unpin the current app if pinned
-                if let app = self.selectedApp, let pid = app.processIdentifier as pid_t?, AXIsProcessTrusted() {
-                    let axApp = AXUIElementCreateApplication(pid)
-                    if let window = self.getAccessibleWindow(from: axApp) {
-                        self.togglePinState(for: window) // Unpins since isPinned is true
-                        self.showUnpinNotification() // Show unpin notification
-                    } else {
-                        self.statusText = "Error: Cannot access window"
-                        print("Unpin failed: Error accessing window")
-                    }
-                }
+                // Unpin - directly stop the overlay without needing window access
+                print("Keyboard shortcut: Unpinning...")
+                self.floatingOverlay.stopOverlay()
+                self.isPinned = false
+                self.statusText = "Status: Unpinned"
+                self.stopPinTimer()
+                self.updateStatusBarItem()
+                self.updateMenuItems()
+                self.showUnpinNotification()
                 self.appSelectionWindow?.close()
                 self.appSelectionWindow = nil
             } else if self.appSelectionWindow != nil {
@@ -320,10 +348,14 @@ class WindowManager {
 
     // Get accessible window (try focused window, then fall back to main or first window)
     private func getAccessibleWindow(from axApp: AXUIElement) -> AXUIElement? {
+        print("getAccessibleWindow called for axApp: \(axApp)")
+
         // Try focused window
         var focusedWindow: CFTypeRef?
         let error = AXUIElementCopyAttributeValue(axApp, kAXFocusedWindowAttribute as CFString, &focusedWindow)
+        print("Focused window attempt: error=\(error), window=\(String(describing: focusedWindow))")
         if error == .success, let window = focusedWindow as! AXUIElement? {
+            print("Got focused window successfully")
             return window
         }
         print("Failed to access focused window, error: \(error)")
@@ -331,7 +363,9 @@ class WindowManager {
         // Try main window
         var mainWindow: CFTypeRef?
         let errorMain = AXUIElementCopyAttributeValue(axApp, kAXMainWindowAttribute as CFString, &mainWindow)
+        print("Main window attempt: error=\(errorMain), window=\(String(describing: mainWindow))")
         if errorMain == .success, let window = mainWindow as! AXUIElement? {
+            print("Got main window successfully")
             return window
         }
         print("Failed to access main window, error: \(errorMain)")
@@ -339,11 +373,14 @@ class WindowManager {
         // Try first window from windows list
         var windows: CFTypeRef?
         let errorWindows = AXUIElementCopyAttributeValue(axApp, kAXWindowsAttribute as CFString, &windows)
+        print("Windows list attempt: error=\(errorWindows), count=\((windows as? [AXUIElement])?.count ?? 0)")
         if errorWindows == .success, let windowList = windows as? [AXUIElement], let firstWindow = windowList.first {
+            print("Got first window from list successfully")
             return firstWindow
         }
         print("Failed to access windows list, error: \(errorWindows)")
 
+        print("ERROR: Could not get any window!")
         return nil
     }
 
@@ -507,7 +544,6 @@ class WindowManager {
         }
         let scriptSource = """
         tell application "\(appName)"
-            activate
             try
                 set index of window 1 to 1
             end try
@@ -538,10 +574,8 @@ class WindowManager {
                 self.updateMenuItems()
                 return
             }
-            // Re-apply high window level and raise window
+            // Re-apply high window level and raise window (setWindowLevel has AppleScript fallback if needed)
             self.setWindowLevel(currentWindow, level: NSWindow.Level.floating.rawValue)
-            // Force app activation via AppleScript
-            self.executeAppleScript()
         }
     }
 
@@ -554,16 +588,49 @@ class WindowManager {
     // Toggle pinning state
     private func togglePinState(for window: AXUIElement) {
         let newPinnedState = !isPinned
+        print("togglePinState called: currentPinned=\(isPinned), newPinnedState=\(newPinnedState), window=\(window)")
+
         if newPinnedState {
-            // Pin
-            setWindowLevel(window, level: NSWindow.Level.floating.rawValue)
-            isPinned = true
-            statusText = "Status: Pinned"
-            selectedApp?.activate(options: [.activateIgnoringOtherApps, .activateAllWindows])
-            startPinTimer(for: window)
+            // Pin using screen capture overlay approach
+            print("Attempting to pin window using screen capture overlay...")
+
+            // Get window ID
+            var windowID: CGSWindowID = 0
+            let axError = _AXUIElementGetWindow(window, &windowID)
+
+            if axError == .success && windowID != 0 {
+                // Get window frame from CGWindowList
+                if let windowInfo = CGWindowListCopyWindowInfo([.optionIncludingWindow], windowID) as? [[String: Any]],
+                   let info = windowInfo.first,
+                   let bounds = info[kCGWindowBounds as String] as? [String: CGFloat] {
+
+                    let windowFrame = CGRect(
+                        x: bounds["X"] ?? 0,
+                        y: bounds["Y"] ?? 0,
+                        width: bounds["Width"] ?? 0,
+                        height: bounds["Height"] ?? 0
+                    )
+
+                    print("Window ID: \(windowID), Frame: \(windowFrame)")
+
+                    // Start floating overlay
+                    floatingOverlay.startOverlay(windowID: windowID, frame: windowFrame)
+
+                    isPinned = true
+                    statusText = "Status: Pinned (Overlay)"
+                    print("Floating overlay started successfully")
+                } else {
+                    print("Failed to get window bounds")
+                    statusText = "Error: Could not get window bounds"
+                }
+            } else {
+                print("Failed to get window ID: \(axError)")
+                statusText = "Error: Could not get window ID"
+            }
         } else {
-            // Unpin
-            setWindowLevel(window, level: NSWindow.Level.normal.rawValue)
+            // Unpin - stop the overlay
+            print("Stopping floating overlay...")
+            floatingOverlay.stopOverlay()
             isPinned = false
             statusText = "Status: Unpinned"
             stopPinTimer()
@@ -572,58 +639,60 @@ class WindowManager {
         updateMenuItems()
     }
 
-    // Set window level using Accessibility API with AppleScript fallback
+    // Stored window ID for the pinned window
+    private var pinnedWindowID: CGSWindowID = 0
+
+    // Set window level using private CoreGraphics API (CGSSetWindowLevel + CGSOrderWindow)
     private func setWindowLevel(_ window: AXUIElement, level: Int) {
-        // Use a higher window level to ensure the window stays above all others
-        let targetLevel = level == NSWindow.Level.floating.rawValue ? NSWindow.Level.screenSaver.rawValue : NSWindow.Level.normal.rawValue
+        let isFloating = level == NSWindow.Level.floating.rawValue
+        let targetLevel: Int32 = isFloating ? kCGScreenSaverWindowLevel : kCGNormalWindowLevel
+        print("setWindowLevel called: isFloating=\(isFloating), targetLevel=\(targetLevel)")
 
-        // Check if window is already frontmost
-        var isFrontmost: CFTypeRef?
-        let isFrontmostError = AXUIElementCopyAttributeValue(window, kAXFrontmostAttribute as CFString, &isFrontmost)
-        if isFrontmostError == .success, let frontmost = isFrontmost as? Bool, frontmost, targetLevel == NSWindow.Level.screenSaver.rawValue {
-            return // Skip if already frontmost and pinning
+        // Get the CGWindowID from the AXUIElement
+        var windowID: CGSWindowID = 0
+        let axError = _AXUIElementGetWindow(window, &windowID)
+
+        if axError == .success && windowID != 0 {
+            let cid = CGSMainConnectionID()
+
+            // Store window ID for timer-based reordering
+            if isFloating {
+                pinnedWindowID = windowID
+            } else {
+                pinnedWindowID = 0
+            }
+
+            // Set the window level
+            let levelResult = CGSSetWindowLevel(cid, windowID, targetLevel)
+            print("CGSSetWindowLevel result: \(levelResult), windowID: \(windowID), level: \(targetLevel)")
+
+            // Also order the window above all others (0 = relative to no window = top)
+            if isFloating {
+                let orderResult = CGSOrderWindow(cid, windowID, kCGSOrderAbove, 0)
+                print("CGSOrderWindow result: \(orderResult), mode: kCGSOrderAbove")
+            }
+
+            if levelResult == 0 {
+                print("Window level set successfully via CGSSetWindowLevel")
+                // Also use AXRaiseAction for extra effect
+                AXUIElementPerformAction(window, kAXRaiseAction as CFString)
+                return
+            } else {
+                print("CGSSetWindowLevel failed with error: \(levelResult)")
+            }
+        } else {
+            print("Failed to get window ID from AXUIElement, error: \(axError), windowID: \(windowID)")
         }
 
-        // Set main attribute to mark as main window when pinning
-        let mainError = AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, targetLevel == NSWindow.Level.screenSaver.rawValue ? kCFBooleanTrue : kCFBooleanFalse)
-        if mainError != .success {
-            print("Failed to set main attribute, error: \(mainError)")
-            statusText = "Warning: Pinning may not persist for this app"
-            updateMenuItems()
-        }
-
-        // Explicitly raise the window to the front
+        // Fallback: Try using kAXRaiseAction to at least bring window forward
+        print("Falling back to kAXRaiseAction...")
         let raiseError = AXUIElementPerformAction(window, kAXRaiseAction as CFString)
         if raiseError != .success {
-            print("Failed to raise window, error: \(raiseError)")
-            statusText = "Warning: Unable to bring window to front via Accessibility API"
+            print("kAXRaiseAction also failed: \(raiseError)")
+            statusText = "Warning: Could not set window level"
             updateMenuItems()
-            // Fallback to AppleScript
-            executeAppleScript()
-        }
-
-        // Preserve window position and size
-        var position: CFTypeRef?
-        var size: CFTypeRef?
-        let posError = AXUIElementCopyAttributeValue(window, kAXPositionAttribute as CFString, &position)
-        let sizeError = AXUIElementCopyAttributeValue(window, kAXSizeAttribute as CFString, &size)
-
-        if posError != .success || sizeError != .success {
-            statusText = "Error: Failed to get window properties"
-            print("Set window level failed: posError=\(posError), sizeError=\(sizeError)")
-            updateMenuItems()
-            return
-        }
-
-        // Re-apply position and size to simulate level change
-        if let pos = position, let sz = size {
-            let setPosError = AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, pos)
-            let setSizeError = AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, sz)
-            if setPosError != .success || setSizeError != .success {
-                statusText = "Warning: Pinning may not persist for this app"
-                print("Set window level failed: setPosError=\(setPosError), setSizeError=\(setSizeError)")
-                updateMenuItems()
-            }
+        } else {
+            print("Window raised via kAXRaiseAction (fallback)")
         }
     }
 

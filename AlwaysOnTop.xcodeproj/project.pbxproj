@@ -18,6 +18,7 @@
 		82B73E932DEAE10500920F32 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82B73E8E2DEAE10500920F32 /* AppDelegate.swift */; };
 		82B73E942DEAE10500920F32 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82B73E8F2DEAE10500920F32 /* SettingsView.swift */; };
 		82B73E952DEAE10500920F32 /* ThemeManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82B73E902DEAE10500920F32 /* ThemeManager.swift */; };
+		82B73E972DEAE10600920F32 /* FloatingOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82B73E962DEAE10600920F32 /* FloatingOverlay.swift */; };
 		82B73E9A2DEAE4F100920F32 /* KeyboardShortcuts in Frameworks */ = {isa = PBXBuildFile; productRef = 82B73E992DEAE4F100920F32 /* KeyboardShortcuts */; };
 		82B73E9D2DEAEBDC00920F32 /* LaunchAtLogin in Frameworks */ = {isa = PBXBuildFile; productRef = 82B73E9C2DEAEBDC00920F32 /* LaunchAtLogin */; };
 /* End PBXBuildFile section */
@@ -55,6 +56,7 @@
 		82B73E8E2DEAE10500920F32 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		82B73E8F2DEAE10500920F32 /* SettingsView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		82B73E902DEAE10500920F32 /* ThemeManager.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ThemeManager.swift; sourceTree = "<group>"; };
+		82B73E962DEAE10600920F32 /* FloatingOverlay.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = FloatingOverlay.swift; sourceTree = "<group>"; };
 		82B73E962DEAE1A600920F32 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -98,6 +100,7 @@
 		82B67D0D2DEB641200CB70FF /* Main */ = {
 			isa = PBXGroup;
 			children = (
+				82B73E962DEAE10600920F32 /* FloatingOverlay.swift */,
 				82B73E8F2DEAE10500920F32 /* SettingsView.swift */,
 				82B73E8C2DEAE10500920F32 /* WindowManager.swift */,
 			);
@@ -307,6 +310,7 @@
 				82B73E932DEAE10500920F32 /* AppDelegate.swift in Sources */,
 				82B73E922DEAE10500920F32 /* Constants.swift in Sources */,
 				82B73E952DEAE10500920F32 /* ThemeManager.swift in Sources */,
+				82B73E972DEAE10600920F32 /* FloatingOverlay.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -468,26 +472,30 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_ENTITLEMENTS = AlwaysOnTop/AlwaysOnTop.entitlements;
+				CODE_SIGN_IDENTITY = "-";
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_ASSET_PATHS = "\"AlwaysOnTop/Preview Content\"";
-				DEVELOPMENT_TEAM = DWT438F777;
+				DEVELOPMENT_TEAM = 6HHZL6SGN9;
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AlwaysOnTop/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = AlwaysOnTop;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_LSUIElement = YES;
+				INFOPLIST_KEY_NSAppleEventsUsageDescription = "This app needs to control other applications.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.itsabhishekolkha.AlwaysOnTop;
+				PRODUCT_BUNDLE_IDENTIFIER = com.TynaTech.AlwaysOnTop;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
@@ -506,21 +514,24 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_ASSET_PATHS = "\"AlwaysOnTop/Preview Content\"";
-				DEVELOPMENT_TEAM = DWT438F777;
+				DEVELOPMENT_TEAM = 6HHZL6SGN9;
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AlwaysOnTop/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = AlwaysOnTop;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_LSUIElement = YES;
+				INFOPLIST_KEY_NSAppleEventsUsageDescription = "This app needs to control other applications.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.itsabhishekolkha.AlwaysOnTop;
+				PRODUCT_BUNDLE_IDENTIFIER = com.TynaTech.AlwaysOnTop;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
