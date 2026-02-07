@@ -386,7 +386,7 @@ class WindowManager {
 
     // Setup status bar item
     private func setupStatusBarItem() {
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem?.button {
             // Use a premium-looking system symbol for the status bar item
             let systemIcon = NSImage(systemSymbolName: "pin.fill", accessibilityDescription: "AlwaysOnTop")
